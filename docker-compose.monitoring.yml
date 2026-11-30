@@ -10,10 +10,10 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.status.rule=Host(`status-xFile.julylun.io.vn`) || Host(`status-xfile.julylun.io.vn`)"
-      - "traefik.http.routers.status.entrypoints=websecure"
-      - "traefik.http.routers.status.tls=true"
-      - "traefik.http.routers.status.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.status.entrypoints=web"
       - "traefik.http.services.status.loadbalancer.server.port=3001"
+      - "traefik.http.routers.status.middlewares=status-headers"
+      - "traefik.http.middlewares.status-headers.headers.customrequestheaders.X-Forwarded-Proto=https"
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:3001/ || exit 1"]
       interval: 30s
@@ -95,6 +95,8 @@ services:
       - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin_change_me_in_prod}
       - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_SERVER_DOMAIN=grafana-xfile.julylun.io.vn
+      - GF_SERVER_ROOT_URL=https://grafana-xfile.julylun.io.vn
     volumes:
       - grafana_data:/var/lib/grafana
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
@@ -103,10 +105,10 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.grafana.rule=Host(`grafana-xFile.julylun.io.vn`) || Host(`grafana-xfile.julylun.io.vn`)"
-      - "traefik.http.routers.grafana.entrypoints=websecure"
-      - "traefik.http.routers.grafana.tls=true"
-      - "traefik.http.routers.grafana.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.grafana.entrypoints=web"
       - "traefik.http.services.grafana.loadbalancer.server.port=3000"
+      - "traefik.http.routers.grafana.middlewares=grafana-headers"
+      - "traefik.http.middlewares.grafana-headers.headers.customrequestheaders.X-Forwarded-Proto=https"
 
 networks:
   proxy_net:

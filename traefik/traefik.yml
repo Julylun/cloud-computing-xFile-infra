@@ -1,10 +1,10 @@
-# Traefik v3 Static Configuration
+# Traefik v3 Static Configuration (Behind Cloudflare Tunnel -> http://localhost:80)
 global:
   checkNewVersion: false
   sendAnonymousUsage: false
 
 api:
-  dashboard: true
+  dashboard: false
   insecure: false
 
 log:
@@ -22,14 +22,14 @@ accessLog:
 entryPoints:
   web:
     address: ":80"
-    http:
-      redirections:
-        entryPoint:
-          to: websecure
-          scheme: https
-          permanent: true
     forwardedHeaders:
-      trustedIPs: &cloudflare_ips
+      trustedIPs:
+        # Localhost & Docker bridge networks (cloudflared on host -> 127.0.0.1:80)
+        - "127.0.0.1/32"
+        - "::1/128"
+        - "10.0.0.0/8"
+        - "172.16.0.0/12"
+        - "192.168.0.0/16"
         # Cloudflare IPv4 CIDRs
         - "173.245.48.0/20"
         - "103.21.244.0/22"
@@ -54,20 +54,8 @@ entryPoints:
         - "2405:8100::/32"
         - "2a06:98c0::/29"
         - "2c0f:f248::/32"
-        # Private / Internal Docker networks
-        - "127.0.0.1/32"
-        - "10.0.0.0/8"
-        - "172.16.0.0/12"
-        - "192.168.0.0/16"
 
-  websecure:
-    address: ":443"
-    forwardedHeaders:
-      trustedIPs: *cloudflare_ips
-    http:
-      tls:
-        certResolver: letsencrypt
-
+  # Internal metrics endpoint for Prometheus (not exposed on host)
   traefik:
     address: ":8080"
 
@@ -84,11 +72,3 @@ providers:
     exposedByDefault: false
     network: "proxy_net"
     watch: true
-
-certificatesResolvers:
-  letsencrypt:
-    acme:
-      email: "admin@julylun.io.vn"
-      storage: "/letsencrypt/acme.json"
-      httpChallenge:
-        entryPoint: web

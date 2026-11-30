@@ -20,30 +20,34 @@ Hệ thống quản lý Hạ tầng (Infrastructure as Code) và Tự động h�
 ## 1. Kiến trúc Tổng thể (Architecture)
 
 ```
-                       [ Cloudflare Proxy & CDN ]
-                                   │
-                    ┌──────────────┴──────────────┐
-                    │ HTTPS:443                   │ HTTP:80 (Auto Redirect)
-                    ▼                             ▼
-             ┌───────────────────────────────────────────┐
-             │         Traefik v3 Reverse Proxy          │
-             │   (Auto Let's Encrypt / Cloudflare SSL)   │
-             └──────┬──────────────────────┬─────────────┘
-                    │                      │
-        ┌───────────┴──────────┐   ┌───────┴──────────────┐
-        ▼                      ▼   ▼                      ▼
-  xFile Frontend       xFile Backend API          Uptime Kuma Status
-(Next.js Standalone)   (NestJS 12 + Prisma 7)   (status-xFile.julylun.io.vn)
-    :3000                  :3000                      :3001
-        │                      │
-        │                      └───► [ Neon Cloud PostgreSQL ]
-        │                            (External SSL Database)
-        │
-   [ Observability Stack (PLG) ]
-   - Prometheus (Metrics)
-   - Loki & Promtail (Logs)
-   - Grafana (Dashboards)
-   - cAdvisor & Node Exporter
+                 [ Cloudflare Edge (SSL / CDN / Zero Trust) ]
+                                       │
+                      (Outbound Encrypted Tunnel)
+                                       ▼
+                ┌─────────────────────────────────────────────┐
+                │   cloudflared Service trên VPS Host         │
+                │   Forward tất cả domain -> http://127.0.0.1:80
+                └──────────────────────┬──────────────────────┘
+                                       ▼
+                ┌─────────────────────────────────────────────┐
+                │   Traefik v3 Reverse Proxy (127.0.0.1:80)   │
+                │   (Host-based Routing, Compress, Metrics)   │
+                └──────┬──────────────────────┬───────────────┘
+                       │                      │
+           ┌───────────┴──────────┐   ┌───────┴──────────────┐
+           ▼                      ▼   ▼                      ▼
+     xFile Frontend       xFile Backend API          Uptime Kuma Status
+   (Next.js Standalone)   (NestJS 12 + Prisma 7)   (status-xfile.julylun.io.vn)
+       :3000                  :3000                      :3001
+           │                      │
+           │                      └───► [ Neon Cloud PostgreSQL ]
+           │                            (External SSL Database)
+           │
+      [ Observability Stack (PLG) ]
+      - Prometheus (Metrics)
+      - Loki & Promtail (Logs)
+      - Grafana (grafana-xfile.julylun.io.vn)
+      - cAdvisor & Node Exporter
 ```
 
 ---
@@ -52,10 +56,10 @@ Hệ thống quản lý Hạ tầng (Infrastructure as Code) và Tự động h�
 
 | Dịch vụ | Tên miền (Domain) | Container | Cổng nội bộ | Xác thực SSL / Proxy |
 | :--- | :--- | :--- | :--- | :--- |
-| **Frontend Web** | `xFile.julylun.io.vn` | `xfile-frontend` | `3000` | Cloudflare Proxy + Traefik TLS |
-| **Backend API** | `api-xFile.julylun.io.vn` | `xfile-backend` | `3000` | Cloudflare Proxy + Traefik TLS |
-| **Status Monitor** | `status-xFile.julylun.io.vn` | `xfile-uptime-kuma`| `3001` | Cloudflare Proxy + Traefik TLS |
-| **Grafana Dashboards** | `grafana-xFile.julylun.io.vn` | `xfile-grafana` | `3000` | Cloudflare Proxy + Traefik TLS |
+| **Frontend Web** | `xfile.julylun.io.vn` | `xfile-frontend` | `3000` | Cloudflare Tunnel (Edge SSL) -> Traefik `:80` |
+| **Backend API** | `api-xfile.julylun.io.vn` | `xfile-backend` | `3000` | Cloudflare Tunnel (Edge SSL) -> Traefik `:80` |
+| **Status Monitor** | `status-xfile.julylun.io.vn` | `xfile-uptime-kuma`| `3001` | Cloudflare Tunnel (Edge SSL) -> Traefik `:80` |
+| **Grafana Dashboards** | `grafana-xfile.julylun.io.vn` | `xfile-grafana` | `3000` | Cloudflare Tunnel (Edge SSL) -> Traefik `:80` |
 
 > **Lưu ý**: Traefik đã được thiết lập quy tắc hỗ trợ cả chữ hoa và chữ thường (`xFile.julylun.io.vn` và `xfile.julylun.io.vn`).
 
@@ -73,20 +77,20 @@ Dự án sử dụng cơ sở dữ liệu trên mây (Cloud Database) như **Neo
 
 ---
 
-## 4. Cấu hình Cloudflare & Traefik v3
+## 4. Cấu hình Cloudflare Tunnel & Traefik v3
 
-### 4.1. Cấu hình trên Dashboard Cloudflare
-1. **DNS Records**: Trỏ bản ghi A (hoặc CNAME) về địa chỉ IP công cộng của VPS:
-   - `A` `xfile` -> `<IP_VPS>` (Bật Proxied - Đám mây cam)
-   - `A` `api-xfile` -> `<IP_VPS>` (Bật Proxied)
-   - `A` `status-xfile` -> `<IP_VPS>` (Bật Proxied)
-   - `A` `grafana-xfile` -> `<IP_VPS>` (Bật Proxied)
-2. **SSL/TLS Encryption Mode**:
-   - Chọn **Full** hoặc **Full (strict)**.
-   - Nếu dùng Traefik Let's Encrypt `HTTP-01`, tạm tắt **Always Use HTTPS** (hoặc chuyển SSL về **Full**) trong lúc cấp chứng chỉ lần đầu, sau đó bật lại.
-   - Traefik v3 tự động cập nhật và chứng thực Let's Encrypt qua cổng 80/443 hoặc sử dụng Cloudflare Origin CA.
+### 4.1. Cấu hình trên Cloudflare Zero Trust Dashboard (Tunnels)
+1. **Published Application Routes**: Trỏ cả 4 domain vào `http://localhost:80` (nơi Traefik đang lắng nghe trên `127.0.0.1:80`):
+   - `xfile.julylun.io.vn` -> `http://localhost:80`
+   - `api-xfile.julylun.io.vn` -> `http://localhost:80`
+   - `status-xfile.julylun.io.vn` -> `http://localhost:80`
+   - `grafana-xfile.julylun.io.vn` -> `http://localhost:80`
+2. **SSL/TLS & Bảo mật**:
+   - **Cloudflare Edge** tự động cấp phát và gia hạn chứng chỉ HTTPS cho toàn bộ domain — không cần mở cổng `80`/`443` public trên VPS và không cần Let's Encrypt trên Traefik.
+   - Traefik chỉ bind vào **`127.0.0.1:80`** nên mọi truy cập từ Internet bắt buộc đi qua Cloudflare Tunnel, không thể truy cập trực tiếp IP VPS.
+   - Trên Cloudflare Dashboard có thể bật thoải mái **Always Use HTTPS** (Traefik không redirect `80 -> 443` nên không bị vòng lặp redirect).
 3. **Real Client IP Forwarding**:
-   - Traefik được cấu hình danh sách CIDR IP đáng tin cậy của Cloudflare trong `traefik/traefik.yml` để giữ nguyên IP thật của người dùng từ header `CF-Connecting-IP`.
+   - Traefik được cấu hình danh sách CIDR loopback/Docker và Cloudflare trong `traefik/traefik.yml` để giữ nguyên `X-Forwarded-For`, `X-Forwarded-Proto: https` và `CF-Connecting-IP` từ `cloudflared`.
 
 ---
 
@@ -94,7 +98,7 @@ Dự án sử dụng cơ sở dữ liệu trên mây (Cloud Database) như **Neo
 
 Quy trình Continuous Deployment (CD) sử dụng **GitHub Self-Hosted Runner** chạy trực tiếp trên VPS cá nhân của bạn (`runs-on: self-hosted`), giúp runner giao tiếp nội bộ với Docker daemon mà không cần mở port SSH ra Internet.
 
-Mọi file cấu hình runtime quan trọng (`.env`, `.deploy_state`, `traefik/acme.json`) được lưu cố định tại **`~/xfile-deploy`** (tách biệt khỏi thư mục `_work` tạm của runner để không bị `actions/checkout` xóa mỗi lần deploy).
+Mọi file cấu hình runtime quan trọng (`.env`, `.deploy_state`) được lưu cố định tại **`~/xfile-deploy`** (tách biệt khỏi thư mục `_work` tạm của runner để không bị `actions/checkout` xóa mỗi lần deploy).
 
 ### Các bước cài đặt:
 1. Đăng nhập vào VPS qua SSH:
@@ -198,8 +202,7 @@ sudo ./scripts/hardening.sh
 ```
 
 Nội dung bảo mật thực hiện:
-1. **Firewall (UFW)**: Chỉ mở cổng `22` (SSH), `80` (HTTP), `443` (HTTPS). Mọi kết nối đến Database hoặc Monitoring đều chạy nội bộ qua Docker Network.
+1. **Firewall (UFW)**: Chặn mặc định toàn bộ inbound, không mở cổng `80`/`443` public (traffic web đi qua Cloudflare Tunnel outbound tới `127.0.0.1:80`), tự động mở interface `tailscale0` và UDP `41641` nếu phát hiện Tailscale.
 2. **SSH Hardening**: Tắt đăng nhập mật khẩu (`PasswordAuthentication no`) và cấm root SSH bằng mật khẩu (`PermitRootLogin prohibit-password`).
 3. **Fail2ban**: Giám sát và tự động chặn các địa chỉ IP có dấu hiệu dò quét mật khẩu SSH.
-4. **Traefik ACME Security**: Cấp quyền `chmod 600` cho `traefik/acme.json` ngăn chặn lộ khóa riêng tư của chứng chỉ SSL.
-5. **Unattended Upgrades**: Kích hoạt tự động cập nhật bản vá bảo mật hệ điều hành Ubuntu/Debian.
+4. **Unattended Upgrades**: Kích hoạt tự động cập nhật bản vá bảo mật hệ điều hành Ubuntu/Debian.

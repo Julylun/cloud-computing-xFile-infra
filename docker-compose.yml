@@ -4,22 +4,13 @@ services:
     container_name: xfile-traefik
     restart: unless-stopped
     ports:
-      - "80:80"
-      - "443:443"
+      # Chỉ lắng nghe loopback để nhận traffic từ cloudflared (http://localhost:80), không mở port 80/443 ra public Internet
+      - "127.0.0.1:80:80"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
-      - ./traefik/acme.json:/letsencrypt/acme.json
     networks:
       - proxy_net
-    labels:
-      - "traefik.enable=true"
-      # Secure Traefik API/Dashboard router (optional, disabled by default)
-      - "traefik.http.routers.traefik.rule=Host(`traefik.julylun.io.vn`)"
-      - "traefik.http.routers.traefik.entrypoints=websecure"
-      - "traefik.http.routers.traefik.service=api@internal"
-      - "traefik.http.routers.traefik.tls=true"
-      - "traefik.http.routers.traefik.tls.certresolver=letsencrypt"
 
   backend:
     image: ${BACKEND_IMAGE:-ghcr.io/julylun/cloud-computing-xfile-backend}:${BACKEND_TAG:-latest}
@@ -46,9 +37,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.backend.rule=Host(`api-xFile.julylun.io.vn`) || Host(`api-xfile.julylun.io.vn`)"
-      - "traefik.http.routers.backend.entrypoints=websecure"
-      - "traefik.http.routers.backend.tls=true"
-      - "traefik.http.routers.backend.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.backend.entrypoints=web"
       - "traefik.http.services.backend.loadbalancer.server.port=3000"
       - "traefik.http.routers.backend.middlewares=backend-compress,backend-headers"
       - "traefik.http.middlewares.backend-compress.compress=true"
@@ -74,12 +63,11 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.frontend.rule=Host(`xFile.julylun.io.vn`) || Host(`xfile.julylun.io.vn`)"
-      - "traefik.http.routers.frontend.entrypoints=websecure"
-      - "traefik.http.routers.frontend.tls=true"
-      - "traefik.http.routers.frontend.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.frontend.entrypoints=web"
       - "traefik.http.services.frontend.loadbalancer.server.port=3000"
-      - "traefik.http.routers.frontend.middlewares=frontend-compress"
+      - "traefik.http.routers.frontend.middlewares=frontend-compress,frontend-headers"
       - "traefik.http.middlewares.frontend-compress.compress=true"
+      - "traefik.http.middlewares.frontend-headers.headers.customrequestheaders.X-Forwarded-Proto=https"
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:3000/ || exit 1"]
       interval: 15s

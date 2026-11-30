@@ -154,18 +154,9 @@ if ! docker network inspect proxy_net >/dev/null 2>&1; then
   docker network create proxy_net
 fi
 
-# Ensure Traefik is running
-if [ -z "$(docker compose ps -q traefik 2>/dev/null)" ]; then
-  echo "🚦 Starting Traefik Reverse Proxy..."
-  # Ensure letsencrypt acme.json has chmod 600 and is not a directory
-  mkdir -p ./traefik
-  if [ -d ./traefik/acme.json ]; then
-    rm -rf ./traefik/acme.json
-  fi
-  touch ./traefik/acme.json
-  chmod 600 ./traefik/acme.json || true
-  docker compose up -d traefik
-fi
+# Ensure Traefik is running and up to date (idempotent: only recreates if compose config changed)
+echo "🚦 Ensuring Traefik Reverse Proxy is running..."
+docker compose up -d traefik
 
 if [ "$SERVICE" = "all" ]; then
   deploy_single_service "backend" "$TAG"
