@@ -143,7 +143,7 @@ Cả 2 repo `cloud-computing-xFile-backend` và `cloud-computing-xFile-frontend`
 ### 6.2. Cấu hình Secret `INFRA_DISPATCH_TOKEN`
 Tại repo `cloud-computing-xFile-backend` và `cloud-computing-xFile-frontend`:
 - Vào `Settings -> Secrets and variables -> Actions`.
-- Thêm secret `INFRA_DISPATCH_TOKEN`: Chứa Personal Access Token (PAT) có quyền `repo` hoặc `actions:write` trên repo `cloud-computing-xFile-infra`.
+- Thêm secret `INFRA_DISPATCH_TOKEN`: Chứa Personal Access Token (PAT) cho repo `cloud-computing-xFile-infra` — nếu dùng **Fine-grained PAT** phải cấp **`Contents: Read and write`** (bắt buộc cho API `repository_dispatch`) + `Actions: Read and write` (hoặc dùng Classic PAT có scope `repo`).
 
 ### 6.3. Quyền hạn kéo container image từ GHCR (`GHCR_PAT`)
 - Nếu các package trên GitHub Container Registry (GHCR) là Private giữa các repo cá nhân: Thêm secret `GHCR_PAT` (PAT có quyền `read:packages`) tại repo `cloud-computing-xFile-infra`.

@@ -1,6 +1,6 @@
 services:
   traefik:
-    image: traefik:v3.3
+    image: traefik:v3.8.0
     container_name: xfile-traefik
     restart: unless-stopped
     ports:
