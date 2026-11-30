@@ -8,22 +8,22 @@ set -euo pipefail
 
 SERVICE="${1:-all}"
 TAG="${2:-latest}"
+DEPLOY_DIR="${DEPLOY_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+cd "${DEPLOY_DIR}"
 STATE_FILE=".deploy_state"
 
 echo "=================================================="
 echo "🚀 [Deploy] Service: ${SERVICE} | Tag: ${TAG}"
+echo "📂 [Dir]:  ${DEPLOY_DIR}"
 echo "📅 [Time]: $(date '+%Y-%m-%d %H:%M:%S')"
 echo "=================================================="
 
-# Ensure .env exists
+# Ensure .env exists in persistent deploy directory
 if [ ! -f .env ]; then
-  if [ -f .env.example ]; then
-    echo "⚠️ .env not found. Creating from .env.example..."
-    cp .env.example .env
-  else
-    echo "❌ Error: .env file missing."
-    exit 1
-  fi
+  echo "❌ Error: ${DEPLOY_DIR}/.env not found."
+  echo "👉 Hãy tạo file cấu hình thật trước khi deploy:"
+  echo "   cp ${DEPLOY_DIR}/.env.example ${DEPLOY_DIR}/.env && nano ${DEPLOY_DIR}/.env"
+  exit 1
 fi
 
 # Create state file if not existing

@@ -8,10 +8,13 @@ set -euo pipefail
 
 SERVICE="${1:-backend}"
 TAG="${2:-}"
+DEPLOY_DIR="${DEPLOY_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+cd "${DEPLOY_DIR}"
 STATE_FILE=".deploy_state"
 
 echo "=================================================="
 echo "⏪ [Rollback] Service: ${SERVICE}"
+echo "📂 [Dir]:  ${DEPLOY_DIR}"
 echo "📅 [Time]: $(date '+%Y-%m-%d %H:%M:%S')"
 echo "=================================================="
 

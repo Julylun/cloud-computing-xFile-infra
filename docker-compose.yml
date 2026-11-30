@@ -37,6 +37,8 @@ services:
       - SMTP_PASS=${SMTP_PASS}
       - MAIL_FROM=${MAIL_FROM:-"xFile <no-reply@julylun.io.vn>"}
       - UPLOAD_DIR=/app/uploads
+      - CORS_ORIGINS=${CORS_ORIGINS:-https://xFile.julylun.io.vn,https://xfile.julylun.io.vn}
+      - RUN_MIGRATIONS=${RUN_MIGRATIONS:-true}
     volumes:
       - backend_uploads:/app/uploads
     networks:
@@ -51,16 +53,12 @@ services:
       - "traefik.http.routers.backend.middlewares=backend-compress,backend-headers"
       - "traefik.http.middlewares.backend-compress.compress=true"
       - "traefik.http.middlewares.backend-headers.headers.customrequestheaders.X-Forwarded-Proto=https"
-      - "traefik.http.middlewares.backend-headers.headers.accesscontrolallowmethods=GET,POST,PUT,PATCH,DELETE,OPTIONS"
-      - "traefik.http.middlewares.backend-headers.headers.accesscontrolalloworiginlist=https://xFile.julylun.io.vn,https://xfile.julylun.io.vn"
-      - "traefik.http.middlewares.backend-headers.headers.accesscontrolallowheaders=*"
-      - "traefik.http.middlewares.backend-headers.headers.accesscontrolallowcredentials=true"
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:3000/health || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 3
-      start_period: 20s
+      start_period: 30s
 
   frontend:
     image: ${FRONTEND_IMAGE:-ghcr.io/julylun/cloud-computing-xfile-frontend}:${FRONTEND_TAG:-latest}

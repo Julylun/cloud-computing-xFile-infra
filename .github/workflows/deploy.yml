@@ -60,12 +60,24 @@ jobs:
           TOKEN="${{ secrets.GHCR_PAT || secrets.INFRA_DISPATCH_TOKEN || secrets.GITHUB_TOKEN }}"
           echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
-      - name: Ensure Scripts are Executable
+      - name: Sync Infra Files to Persistent Deploy Directory (~/xfile-deploy)
         run: |
-          chmod +x ./scripts/*.sh
+          DEPLOY_DIR="${HOME}/xfile-deploy"
+          mkdir -p "${DEPLOY_DIR}/traefik" "${DEPLOY_DIR}/scripts"
+
+          # Sync config & scripts without touching persistent runtime files (.env, .deploy_state, traefik/acme.json)
+          cp -f ./docker-compose.yml ./docker-compose.monitoring.yml ./.env.example "${DEPLOY_DIR}/"
+          cp -f ./traefik/traefik.yml "${DEPLOY_DIR}/traefik/traefik.yml"
+          cp -f ./scripts/*.sh "${DEPLOY_DIR}/scripts/"
+          rm -rf "${DEPLOY_DIR}/monitoring"
+          cp -r ./monitoring "${DEPLOY_DIR}/monitoring"
+
+          chmod +x "${DEPLOY_DIR}"/scripts/*.sh
+          echo "DEPLOY_DIR=${DEPLOY_DIR}" >> "$GITHUB_ENV"
 
       - name: Execute Deployment or Rollback
         run: |
+          cd "${DEPLOY_DIR}"
           SERVICE="${{ steps.vars.outputs.service }}"
           TAG="${{ steps.vars.outputs.tag }}"
           ACTION="${{ steps.vars.outputs.action }}"
@@ -80,5 +92,6 @@ jobs:
 
       - name: Verify Overall System Health
         run: |
+          cd "${DEPLOY_DIR}"
           echo "Kiểm tra trạng thái các container sau cập nhật:"
           docker compose ps

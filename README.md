@@ -80,9 +80,10 @@ Dự án sử dụng cơ sở dữ liệu trên mây (Cloud Database) như **Neo
    - `A` `xfile` -> `<IP_VPS>` (Bật Proxied - Đám mây cam)
    - `A` `api-xfile` -> `<IP_VPS>` (Bật Proxied)
    - `A` `status-xfile` -> `<IP_VPS>` (Bật Proxied)
+   - `A` `grafana-xfile` -> `<IP_VPS>` (Bật Proxied)
 2. **SSL/TLS Encryption Mode**:
    - Chọn **Full** hoặc **Full (strict)**.
-   - Bật **Always Use HTTPS** trong tab *Edge Certificates*.
+   - Nếu dùng Traefik Let's Encrypt `HTTP-01`, tạm tắt **Always Use HTTPS** (hoặc chuyển SSL về **Full**) trong lúc cấp chứng chỉ lần đầu, sau đó bật lại.
    - Traefik v3 tự động cập nhật và chứng thực Let's Encrypt qua cổng 80/443 hoặc sử dụng Cloudflare Origin CA.
 3. **Real Client IP Forwarding**:
    - Traefik được cấu hình danh sách CIDR IP đáng tin cậy của Cloudflare trong `traefik/traefik.yml` để giữ nguyên IP thật của người dùng từ header `CF-Connecting-IP`.
@@ -93,14 +94,19 @@ Dự án sử dụng cơ sở dữ liệu trên mây (Cloud Database) như **Neo
 
 Quy trình Continuous Deployment (CD) sử dụng **GitHub Self-Hosted Runner** chạy trực tiếp trên VPS cá nhân của bạn (`runs-on: self-hosted`), giúp runner giao tiếp nội bộ với Docker daemon mà không cần mở port SSH ra Internet.
 
+Mọi file cấu hình runtime quan trọng (`.env`, `.deploy_state`, `traefik/acme.json`) được lưu cố định tại **`~/xfile-deploy`** (tách biệt khỏi thư mục `_work` tạm của runner để không bị `actions/checkout` xóa mỗi lần deploy).
+
 ### Các bước cài đặt:
 1. Đăng nhập vào VPS qua SSH:
    ```bash
    ssh user@your-vps-ip
    ```
-2. Sao chép repo hạ tầng về VPS (nếu chưa có):
+2. Sao chép repo hạ tầng và chuẩn bị thư mục deploy cố định `~/xfile-deploy`:
    ```bash
    git clone https://github.com/Julylun/cloud-computing-xFile-infra.git ~/cloud-computing-xFile-infra
+   mkdir -p ~/xfile-deploy/traefik
+   cp ~/cloud-computing-xFile-infra/.env.example ~/xfile-deploy/.env
+   nano ~/xfile-deploy/.env
    cd ~/cloud-computing-xFile-infra
    ```
 3. Lấy Runner Token từ GitHub:
