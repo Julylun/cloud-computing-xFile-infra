@@ -201,8 +201,8 @@ Thực thi script làm sạch và thắt chặt bảo mật VPS:
 sudo ./scripts/hardening.sh
 ```
 
-Nội dung bảo mật thực hiện:
-1. **Firewall (UFW)**: Chặn mặc định toàn bộ inbound, không mở cổng `80`/`443` public (traffic web đi qua Cloudflare Tunnel outbound tới `127.0.0.1:80`), tự động mở interface `tailscale0` và UDP `41641` nếu phát hiện Tailscale.
-2. **SSH Hardening**: Tắt đăng nhập mật khẩu (`PasswordAuthentication no`) và cấm root SSH bằng mật khẩu (`PermitRootLogin prohibit-password`).
-3. **Fail2ban**: Giám sát và tự động chặn các địa chỉ IP có dấu hiệu dò quét mật khẩu SSH.
-4. **Unattended Upgrades**: Kích hoạt tự động cập nhật bản vá bảo mật hệ điều hành Ubuntu/Debian.
+Nội dung bảo mật thực hiện (hỗ trợ đa distro: **Arch Linux**, **Ubuntu/Debian**, **Fedora/RHEL**, **openSUSE**):
+1. **Firewall (UFW)**: Chặn mặc định toàn bộ inbound, không mở cổng `80`/`443` public (traffic web đi qua Cloudflare Tunnel outbound tới `127.0.0.1:80`), tự động mở interface `tailscale0` và UDP `41641` nếu phát hiện Tailscale, bật `ufw.service` cho systemd.
+2. **SSH Hardening**: Tắt đăng nhập mật khẩu (`PasswordAuthentication no`), cấm root SSH bằng mật khẩu (`PermitRootLogin prohibit-password`), kiểm tra cú pháp bằng `sshd -t` trước khi restart.
+3. **Fail2ban**: Giám sát SSH qua `systemd` journal (tương thích Arch Linux & các distro systemd mới).
+4. **Cập nhật bảo mật**: Tự kích hoạt `unattended-upgrades` (Debian/Ubuntu) hoặc `dnf-automatic` (Fedora/RHEL); giữ cập nhật chủ động bằng `pacman -Syu` trên Arch Linux.

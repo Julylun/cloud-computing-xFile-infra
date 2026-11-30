@@ -2,6 +2,7 @@
 # ==============================================================================
 # Script: deploy.sh
 # Purpose: Zero-downtime rolling deployment with automatic healthcheck & rollback
+#          (Multi-distro portable: Arch, Debian/Ubuntu, Fedora/RHEL, Alpine)
 # Usage: ./scripts/deploy.sh <backend|frontend|all> [image-tag]
 # ==============================================================================
 set -euo pipefail
@@ -11,6 +12,33 @@ TAG="${2:-latest}"
 DEPLOY_DIR="${DEPLOY_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 cd "${DEPLOY_DIR}"
 STATE_FILE=".deploy_state"
+
+# Detect Docker Compose command (supports both Compose v2 plugin and standalone docker-compose)
+if docker compose version >/dev/null 2>&1; then
+  dc() { docker compose "$@"; }
+elif command -v docker-compose >/dev/null 2>&1; then
+  dc() { docker-compose "$@"; }
+else
+  echo "❌ Error: Neither 'docker compose' nor 'docker-compose' was found."
+  exit 1
+fi
+
+# Portable KEY=VALUE updater (avoids GNU/BusyBox/BSD sed -i incompatibilities)
+set_kv() {
+  local file="$1"
+  local key="$2"
+  local val="$3"
+  local tmp="${file}.tmp.$$"
+
+  if [ -f "$file" ] && grep -q "^${key}=" "$file"; then
+    awk -v k="$key" -v v="$val" '
+      index($0, k "=") == 1 { print k "=" v; next }
+      { print }
+    ' "$file" > "$tmp" && mv "$tmp" "$file"
+  else
+    printf '%s=%s\n' "$key" "$val" >> "$file"
+  fi
+}
 
 echo "=================================================="
 echo "🚀 [Deploy] Service: ${SERVICE} | Tag: ${TAG}"
@@ -33,38 +61,22 @@ touch "${STATE_FILE}"
 update_env_tag() {
   local svc="$1"
   local new_tag="$2"
-  local var_name="${svc^^}_TAG"
+  local var_name
+  var_name="$(printf '%s' "$svc" | tr '[:lower:]' '[:upper:]')_TAG"
 
   # Find current active tag before overwrite
   local prev_tag
-  prev_tag=$(grep "^${var_name}=" "${STATE_FILE}" 2>/dev/null | cut -d'=' -f2 || true)
+  prev_tag=$(grep "^${var_name}=" "${STATE_FILE}" 2>/dev/null | cut -d'=' -f2- || true)
   if [ -z "$prev_tag" ]; then
-    prev_tag=$(grep "^${var_name}=" .env 2>/dev/null | cut -d'=' -f2 || echo "latest")
+    prev_tag=$(grep "^${var_name}=" .env 2>/dev/null | cut -d'=' -f2- || echo "latest")
   fi
   if [ -z "$prev_tag" ]; then
     prev_tag="latest"
   fi
 
-  # Record previous tag in state file for rollback
-  if grep -q "^PREV_${var_name}=" "${STATE_FILE}"; then
-    sed -i "s|^PREV_${var_name}=.*|PREV_${var_name}=${prev_tag}|" "${STATE_FILE}"
-  else
-    echo "PREV_${var_name}=${prev_tag}" >> "${STATE_FILE}"
-  fi
-
-  # Update or append in .env
-  if grep -q "^${var_name}=" .env; then
-    sed -i "s|^${var_name}=.*|${var_name}=${new_tag}|" .env
-  else
-    echo "${var_name}=${new_tag}" >> .env
-  fi
-
-  # Record in current state file
-  if grep -q "^${var_name}=" "${STATE_FILE}"; then
-    sed -i "s|^${var_name}=.*|${var_name}=${new_tag}|" "${STATE_FILE}"
-  else
-    echo "${var_name}=${new_tag}" >> "${STATE_FILE}"
-  fi
+  set_kv "${STATE_FILE}" "PREV_${var_name}" "${prev_tag}"
+  set_kv ".env" "${var_name}" "${new_tag}"
+  set_kv "${STATE_FILE}" "${var_name}" "${new_tag}"
 }
 
 # Function to check health of deployed service container
@@ -89,7 +101,7 @@ verify_health() {
 
     local health_status
     health_status=$(docker inspect --format='{{json .State.Health.Status}}' "${container_name}" 2>/dev/null || echo "not_found")
-    health_status=$(echo "${health_status}" | tr -d '"')
+    health_status=$(printf '%s' "${health_status}" | tr -d '"')
 
     if [ "$health_status" = "healthy" ]; then
       echo "✅ Container ${container_name} is healthy! (attempt ${attempt}/${max_attempts})"
@@ -121,11 +133,12 @@ deploy_single_service() {
   echo "--------------------------------------------------"
 
   # Save previous tag
-  local var_name="${svc^^}_TAG"
+  local var_name
+  var_name="$(printf '%s' "$svc" | tr '[:lower:]' '[:upper:]')_TAG"
   local prev_tag
-  prev_tag=$(grep "^${var_name}=" "${STATE_FILE}" 2>/dev/null | cut -d'=' -f2 || true)
+  prev_tag=$(grep "^${var_name}=" "${STATE_FILE}" 2>/dev/null | cut -d'=' -f2- || true)
   if [ -z "$prev_tag" ]; then
-    prev_tag=$(grep "^${var_name}=" .env 2>/dev/null | cut -d'=' -f2 || echo "latest")
+    prev_tag=$(grep "^${var_name}=" .env 2>/dev/null | cut -d'=' -f2- || echo "latest")
   fi
   if [ -z "$prev_tag" ]; then
     prev_tag="latest"
@@ -134,10 +147,10 @@ deploy_single_service() {
   update_env_tag "$svc" "$tag"
 
   echo "📥 Pulling latest image..."
-  docker compose pull "$svc" || true
+  dc pull "$svc" || true
 
   echo "🔄 Recreating container with zero downtime..."
-  docker compose up -d --no-deps "$svc"
+  dc up -d --no-deps "$svc"
 
   if verify_health "$svc"; then
     echo "🎉 Service ${svc} deployed successfully!"
@@ -156,7 +169,7 @@ fi
 
 # Ensure Traefik is running and up to date (idempotent: only recreates if compose config changed)
 echo "🚦 Ensuring Traefik Reverse Proxy is running..."
-docker compose up -d traefik
+dc up -d traefik
 
 if [ "$SERVICE" = "all" ]; then
   deploy_single_service "backend" "$TAG"
