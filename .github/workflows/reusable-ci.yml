@@ -116,15 +116,18 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+
       - name: Aqua Security Trivy Vulnerability Scan
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: ${{ env.TAG_SHA }}
-          format: "table"
-          exit-code: "0" # Ghi nhận và cảnh báo CVE mà không chặn build ngoại trừ chính sách yêu cầu
-          ignore-unfixed: true
-          vuln-type: "os,library"
-          severity: "CRITICAL,HIGH"
+        run: |
+          trivy image \
+            --format table \
+            --exit-code 0 \
+            --ignore-unfixed \
+            --pkg-types os,library \
+            --severity CRITICAL,HIGH \
+            "${{ env.TAG_SHA }}"
 
       - name: Push Docker Image to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
