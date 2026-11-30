@@ -62,8 +62,13 @@ echo "=================================================="
 echo "📦 Ensuring runner runtime dependencies are installed..."
 case "$PKG_MGR" in
   pacman)
-    # Arch Linux requires 'icu' for .NET Runner.Listener
-    sudo pacman -Sy --noconfirm --needed curl tar git icu krb5 zlib openssl
+    # Arch Linux requires 'icu' for .NET Runner.Listener.
+    # Tránh 'pacman -Sy <pkg>' (partial upgrade); dùng '-S --needed' và yêu cầu 'pacman -Syu' nếu DB cũ.
+    if ! sudo pacman -S --noconfirm --needed curl tar git icu krb5 zlib openssl; then
+      echo "❌ Cài gói bằng pacman thất bại (có thể database gói đang cũ)."
+      echo "👉 Hãy chạy 'sudo pacman -Syu && sudo reboot' rồi chạy lại setup-runner.sh."
+      exit 1
+    fi
     ;;
   apt)
     sudo apt-get update -y

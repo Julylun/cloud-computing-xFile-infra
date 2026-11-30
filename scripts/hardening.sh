@@ -45,10 +45,35 @@ fi
 
 echo "🖥️ Detected OS: ${DISTRO_NAME} (Package manager: ${PKG_MGR})"
 
+# Pre-flight check: detect running kernel vs /usr/lib/modules mismatch (classic Arch Linux UFW lockout trap)
+KERNEL_VER="$(uname -r)"
+if [ -d /usr/lib/modules ] && [ -n "$(ls -A /usr/lib/modules 2>/dev/null)" ] \
+   && [ ! -d "/usr/lib/modules/${KERNEL_VER}" ] && [ ! -d "/lib/modules/${KERNEL_VER}" ]; then
+  echo "=================================================="
+  echo "❌ PHÁT HIỆN LỆCH KERNEL (Running kernel != /usr/lib/modules)!"
+  echo "   Kernel đang chạy:   ${KERNEL_VER}"
+  echo "   Modules đã cài:     $(ls /usr/lib/modules 2>/dev/null | tr '\n' ' ')"
+  echo ""
+  echo "⚠️ Dừng trước khi bật UFW để tránh kẹt trạng thái INPUT DROP gây mất mạng VPS!"
+  echo "👉 Hãy chạy lần lượt:"
+  echo "   1. sudo reboot"
+  echo "   2. Sau khi VPS lên lại, kiểm tra 'uname -r' khớp với 'ls /usr/lib/modules'"
+  echo "   3. Chạy lại: sudo ./scripts/hardening.sh"
+  echo "=================================================="
+  exit 1
+fi
+
 echo "1. 🔄 Installing security & essential tools..."
 case "$PKG_MGR" in
   pacman)
-    pacman -Sy --noconfirm --needed ufw fail2ban curl git ca-certificates
+    # Tuyệt đối KHÔNG dùng 'pacman -Sy <pkg>' (partial upgrade dễ gây lệch kernel/thư viện trên Arch Linux)
+    if ! pacman -S --noconfirm --needed ufw fail2ban curl git ca-certificates; then
+      echo "❌ Cài gói bằng pacman thất bại (có thể database gói đang cũ)."
+      echo "👉 Hãy nâng cấp đồng bộ hệ thống trước rồi reboot:"
+      echo "   sudo pacman -Syu && sudo reboot"
+      echo "   Sau khi reboot, chạy lại: sudo ./scripts/hardening.sh"
+      exit 1
+    fi
     ;;
   apt)
     export DEBIAN_FRONTEND=noninteractive
@@ -68,6 +93,14 @@ case "$PKG_MGR" in
     zypper --non-interactive install ufw fail2ban curl git ca-certificates
     ;;
 esac
+
+# Re-check kernel modules right before enabling UFW (in case package installation touched kernel)
+if [ -d /usr/lib/modules ] && [ -n "$(ls -A /usr/lib/modules 2>/dev/null)" ] \
+   && [ ! -d "/usr/lib/modules/${KERNEL_VER}" ] && [ ! -d "/lib/modules/${KERNEL_VER}" ]; then
+  echo "❌ Kernel modules thay đổi sau khi cài gói (đang chạy ${KERNEL_VER})."
+  echo "👉 Hãy 'sudo reboot' trước khi bật UFW để tránh mất mạng, sau đó chạy lại script."
+  exit 1
+fi
 
 echo "2. 🧱 Configuring UFW (Uncomplicated Firewall)..."
 # On RHEL/Fedora, stop firewalld if active to avoid conflict with UFW
