@@ -1,6 +1,6 @@
 services:
   uptime-kuma:
-    image: louislam/uptime-kuma:1.24.1
+    image: louislam/uptime-kuma:2.5.12
     container_name: xfile-uptime-kuma
     restart: unless-stopped
     volumes:
@@ -22,7 +22,7 @@ services:
       start_period: 20s
 
   prometheus:
-    image: prom/prometheus:v2.54.1
+    image: prom/prometheus:v3.13.5
     container_name: xfile-prometheus
     restart: unless-stopped
     command:
@@ -37,7 +37,7 @@ services:
       - proxy_net
 
   node-exporter:
-    image: prom/node-exporter:v1.8.2
+    image: prom/node-exporter:v1.13.1
     container_name: xfile-node-exporter
     restart: unless-stopped
     command:
@@ -52,7 +52,7 @@ services:
       - proxy_net
 
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:v0.49.2
+    image: ghcr.io/google/cadvisor:v0.61.1
     container_name: xfile-cadvisor
     restart: unless-stopped
     volumes:
@@ -65,7 +65,7 @@ services:
       - proxy_net
 
   loki:
-    image: grafana/loki:3.1.1
+    image: grafana/loki:3.7.11
     container_name: xfile-loki
     restart: unless-stopped
     command: -config.file=/etc/loki/local-config.yaml
@@ -76,7 +76,7 @@ services:
       - proxy_net
 
   promtail:
-    image: grafana/promtail:3.1.1
+    image: grafana/promtail:3.6.11
     container_name: xfile-promtail
     restart: unless-stopped
     command: -config.file=/etc/promtail/config.yml
@@ -88,7 +88,7 @@ services:
       - proxy_net
 
   grafana:
-    image: grafana/grafana:11.2.0
+    image: grafana/grafana:13.1.3
     container_name: xfile-grafana
     restart: unless-stopped
     environment:
